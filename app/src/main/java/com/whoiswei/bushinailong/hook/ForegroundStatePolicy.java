@@ -85,6 +85,13 @@ final class ForegroundStatePolicy {
         return (attached && ownChainVisible && hostAlive && !detaching) || realVisible;
     }
 
+    static boolean keepWindowObserverVisible(Object focused, Object stopped,
+                                             Object serverVisible, Object clientVisible) {
+        // Missing OEM state must not be mistaken for an unfocused, still-visible Activity.
+        return Boolean.FALSE.equals(focused) && Boolean.FALSE.equals(stopped)
+                && Boolean.TRUE.equals(serverVisible) && Boolean.TRUE.equals(clientVisible);
+    }
+
     static boolean spoofResumed(boolean finishing, boolean destroyed, boolean decorAttached, int decorVisibility) {
         return !finishing && !destroyed && decorAttached && decorVisibility == VIEW_VISIBLE;
     }

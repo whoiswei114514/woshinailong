@@ -5,6 +5,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.view.View;
 import android.view.ViewTreeObserver;
@@ -21,6 +22,9 @@ public class FocusProbeActivity extends Activity {
     int lostTopResumed;
     int paused;
     int stopped;
+    int touchDowns;
+    int outsideTouches;
+    int touchCancels;
     int captureCallbacks;
     boolean observerFocused;
     int lostObserverFocus;
@@ -69,6 +73,16 @@ public class FocusProbeActivity extends Activity {
         super.onStop();
         stopped++;
         Log.i("BushiNailongFocusProbe", "stop uptime=" + SystemClock.uptimeMillis());
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> touchDowns++;
+            case MotionEvent.ACTION_OUTSIDE -> outsideTouches++;
+            case MotionEvent.ACTION_CANCEL -> touchCancels++;
+            default -> { }
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     @Override public void onDestroy() {

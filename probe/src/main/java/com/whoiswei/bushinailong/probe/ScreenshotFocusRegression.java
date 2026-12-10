@@ -8,9 +8,11 @@ import android.content.Intent;
 import android.content.ComponentName;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import java.io.InputStream;
 
@@ -20,7 +22,7 @@ final class ScreenshotFocusRegression {
 
     static void run(Instrumentation instrumentation, boolean assertNoLoss, int cycles, int windowingMode,
                     boolean withPeer, boolean peerFocused, int externalWaitSeconds, String focusSetup,
-                    String screenshotEntry, Bundle result)
+                    String screenshotEntry, Boolean expectObserverVisible, Bundle result)
             throws Exception {
         if (cycles < 1 || cycles > 6) throw new IllegalArgumentException("Screenshot cycles must be 1..6");
         if (externalWaitSeconds != 0 && (externalWaitSeconds < 10 || externalWaitSeconds > 120)) {
@@ -76,7 +78,8 @@ final class ScreenshotFocusRegression {
                 result.putString("focus_setup", focusSetup);
                 var metrics = target.getResources().getDisplayMetrics();
                 shell(automation, "am start --user 0 --windowingMode 5 -n "
-                        + "com.whoiswei.bushinailong.focuspeer/com.whoiswei.bushinailong.focuspeer.PeerActivity");
+                        + "com.whoiswei.bushinailong.focuspeer/com.whoiswei.bushinailong.focuspeer.PeerActivity"
+                        + (expectObserverVisible != null ? " --ez traceTouch true" : ""));
                 SystemClock.sleep(2500);
                 int peerTask = focusedPeerTask(automation, result);
                 shell(automation, "am task resize " + peerTask + " " + (metrics.widthPixels / 5)
@@ -111,6 +114,15 @@ final class ScreenshotFocusRegression {
                                 && peerBounds.height() >= metrics.heightPixels * 9 / 10) {
                     throw new AssertionError("Independent floating peer visibility/focus setup failed");
                 }
+            }
+            if (expectObserverVisible != null) {
+                if (Build.VERSION.SDK_INT < 34) {
+                    throw new UnsupportedOperationException("Window visibility listeners require Android 14");
+                }
+                observePeerTouch(instrumentation, automation, target, result);
+                FocusRegression.onMain(instrumentation, () ->
+                        WindowVisibilityRegression.checkWatchers(target, expectObserverVisible, result));
+                return;
             }
             int[] before = counters(instrumentation, target);
             result.putLong("screenshot_start_uptime", SystemClock.uptimeMillis());
@@ -154,6 +166,64 @@ final class ScreenshotFocusRegression {
             FocusProbeActivity target = activity;
             instrumentation.runOnMainSync(() -> { if (target != null) target.finish(); });
         }
+    }
+
+    private static void observePeerTouch(Instrumentation instrumentation, UiAutomation automation,
+            FocusProbeActivity target, Bundle result) throws Exception {
+        String peer = "com.whoiswei.bushinailong.focuspeer";
+        focusOwnedProbeTask(automation, target.getTaskId());
+        SystemClock.sleep(800);
+        Rect bounds = windowBounds(automation, peer);
+        boolean[] realFocus = {false};
+        instrumentation.runOnMainSync(() -> realFocus[0] = target.realWindowFocus());
+        if (bounds == null || !realFocus[0]) {
+            throw new AssertionError("Fullscreen fixture must have real focus while peer stays visible");
+        }
+        int peerDowns = peerTouchDowns(automation);
+        int[] before = touchCounters(instrumentation, target);
+        shell(automation, "input touchscreen tap " + bounds.centerX() + " " + bounds.centerY());
+        SystemClock.sleep(800);
+        if (peerDowns < 0 || peerTouchDowns(automation) <= peerDowns) {
+            throw new AssertionError("Small window did not receive the test tap");
+        }
+        int[] after = touchCounters(instrumentation, target);
+        instrumentation.runOnMainSync(() -> realFocus[0] = target.realWindowFocus());
+        result.putInt("fullscreen_touch_downs", after[0] - before[0]);
+        result.putInt("fullscreen_outside_touches", after[1] - before[1]);
+        result.putInt("fullscreen_touch_cancels", after[2] - before[2]);
+        result.putInt("fullscreen_pause_events", after[3] - before[3]);
+        result.putInt("fullscreen_stop_events", after[4] - before[4]);
+        if (after[0] != before[0] || realFocus[0]) {
+            throw new AssertionError("Touch went to the wrong window or the peer did not take real focus");
+        }
+    }
+
+    private static int[] touchCounters(Instrumentation instrumentation, FocusProbeActivity target) {
+        int[] values = new int[5];
+        instrumentation.runOnMainSync(() -> {
+            values[0] = target.touchDowns;
+            values[1] = target.outsideTouches;
+            values[2] = target.touchCancels;
+            values[3] = target.paused;
+            values[4] = target.stopped;
+        });
+        return values;
+    }
+
+    private static int peerTouchDowns(UiAutomation automation) {
+        String prefix = "focus-peer-touch-downs:";
+        for (AccessibilityWindowInfo window : automation.getWindows()) {
+            AccessibilityNodeInfo root = window.getRoot();
+            if (root == null || root.getPackageName() == null
+                    || !"com.whoiswei.bushinailong.focuspeer".contentEquals(root.getPackageName())) continue;
+            for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(prefix)) {
+                CharSequence description = node.getContentDescription();
+                if (description != null && description.toString().startsWith(prefix)) {
+                    return Integer.parseInt(description.toString().substring(prefix.length()));
+                }
+            }
+        }
+        return -1;
     }
 
     private static void shell(UiAutomation automation, String command) throws Exception {

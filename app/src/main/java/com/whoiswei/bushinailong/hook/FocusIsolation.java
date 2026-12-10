@@ -2,6 +2,7 @@ package com.whoiswei.bushinailong.hook;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.os.Build;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.res.Configuration;
@@ -33,6 +34,7 @@ final class FocusIsolation {
     private final Set<Class<?>> watchedHandlers = ConcurrentHashMap.newKeySet();
     private final Set<Method> hooked = ConcurrentHashMap.newKeySet();
     private final Map<String, Boolean> callers = new ConcurrentHashMap<>();
+    private volatile WindowVisibilityDispatch visibilityDispatch;
     private ClassLoader applicationLoader;
     private volatile boolean failed;
 
@@ -62,6 +64,11 @@ final class FocusIsolation {
         }
         boolean attaching = HookTools.methods(View.class, "dispatchAttachedToWindow", chain -> {
             watch(chain.getThisObject());
+            WindowVisibilityDispatch dispatch = visibilityDispatch;
+            if (dispatch != null && chain.getThisObject() instanceof View view
+                    && !(view.getParent() instanceof View) && !chain.getArgs().isEmpty()) {
+                dispatch.recordRoot(view, chain.getArg(0));
+            }
             return chain.proceed();
         });
         boolean windows = HookTools.methods("android.view.Window", loader, "setCallback", chain -> {
@@ -85,6 +92,10 @@ final class FocusIsolation {
         // Best-effort small-window, visibility, multi-window, WebView, WindowId, TPL and MotionEvent hooks.
         installViewDetachTracking();
         installViewTreeObserverDispatch(loader);
+        if (Build.VERSION.SDK_INT >= 34) {
+            visibilityDispatch = WindowVisibilityDispatch.install(
+                    loader, this::enabled, FocusIsolation::isDetaching, FocusIsolation::isFrameworkReceiver);
+        }
         installActivityStateHooks();
         installWindowConfigurationHooks(loader);
         queryWindowVisibility(View.class);
@@ -412,21 +423,20 @@ final class FocusIsolation {
         return parent != null;
     }
 
-    private static boolean isHostAlive(View view) {
-        Context context = view.getContext();
+    static Activity contextActivity(Context context) {
         int depth = 0;
         while (context instanceof ContextWrapper wrapper && depth++ < 16) {
-            if (context instanceof Activity activity) {
-                return !activity.isFinishing() && !activity.isDestroyed();
-            }
+            if (context instanceof Activity activity) return activity;
             Context base = wrapper.getBaseContext();
             if (base == null || base == context) break;
             context = base;
         }
-        if (context instanceof Activity activity) {
-            return !activity.isFinishing() && !activity.isDestroyed();
-        }
-        return true;
+        return context instanceof Activity activity ? activity : null;
+    }
+
+    private static boolean isHostAlive(View view) {
+        Activity activity = contextActivity(view.getContext());
+        return activity == null || !activity.isFinishing() && !activity.isDestroyed();
     }
 
     private static boolean isDescendantView(Object ancestor, Object candidate) {

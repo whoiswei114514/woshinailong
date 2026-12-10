@@ -39,6 +39,9 @@ public final class ProbeInstrumentation extends Instrumentation {
             if ("click".equals(arguments.getString("uiControl"))
                     || "setText".equals(arguments.getString("uiControl"))) {
                 UiControl.run(this, arguments, result);
+            } else if ("true".equals(arguments.getString("windowVisibilityRegression"))) {
+                ScreenshotFocusRegression.run(this, false, 1, 1, true, true, 0, "touch", "sysrq",
+                        Boolean.parseBoolean(arguments.getString("expectForeground")), result);
             } else if ("true".equals(arguments.getString("screenshotFocusRegression"))) {
                 ScreenshotFocusRegression.run(this, "true".equals(arguments.getString("assertNoLoss")),
                         Integer.parseInt(arguments.getString("cycles", "1")),
@@ -47,7 +50,7 @@ public final class ProbeInstrumentation extends Instrumentation {
                         "true".equals(arguments.getString("peerFocused")),
                         Integer.parseInt(arguments.getString("externalWaitSeconds", "0")),
                         arguments.getString("focusSetup", "touch"),
-                        arguments.getString("screenshotEntry", "sysrq"), result);
+                        arguments.getString("screenshotEntry", "sysrq"), null, result);
             } else if ("true".equals(arguments.getString("imeFocusRegression"))) {
                 ImeFocusRegression.run(this, "true".equals(arguments.getString("expectForeground")),
                         Integer.parseInt(arguments.getString("observationSeconds", "20")), result);

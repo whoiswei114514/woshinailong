@@ -96,6 +96,18 @@ public final class ForegroundStatePolicyTest {
         assertFalse(ForegroundStatePolicy.spoofResumed(false, false, true, 4));
     }
 
+    @Test public void visibilityObserverDistinguishesFocusLossFromAHiddenActivity() {
+        assertTrue(ForegroundStatePolicy.keepWindowObserverVisible(false, false, true, true));
+        assertFalse(ForegroundStatePolicy.keepWindowObserverVisible(true, false, true, true));
+        assertFalse(ForegroundStatePolicy.keepWindowObserverVisible(false, true, true, true));
+        assertFalse(ForegroundStatePolicy.keepWindowObserverVisible(false, false, false, true));
+        assertFalse(ForegroundStatePolicy.keepWindowObserverVisible(false, false, true, false));
+        assertFalse(ForegroundStatePolicy.keepWindowObserverVisible(null, false, true, true));
+        assertFalse(ForegroundStatePolicy.keepWindowObserverVisible(false, null, true, true));
+        assertFalse(ForegroundStatePolicy.keepWindowObserverVisible(false, false, null, true));
+        assertFalse(ForegroundStatePolicy.keepWindowObserverVisible(false, false, true, null));
+    }
+
     @Test public void clearsObscuredMotionFlagsWithoutTouchingOtherFlags() {
         assertFalse(ForegroundStatePolicy.hasObscuredFlags(0));
         assertFalse(ForegroundStatePolicy.hasObscuredFlags(0x104));
