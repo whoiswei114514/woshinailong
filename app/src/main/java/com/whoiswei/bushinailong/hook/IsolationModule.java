@@ -36,11 +36,14 @@ public final class IsolationModule extends XposedModule {
         boolean captureInstalled = capture;
         boolean behaviorInstalled = behavior;
         boolean secureWindowInstalled = secureWindow;
-        Runnable report = () -> client.report(
-                client.rule().security && !captureInstalled || client.rule().hideCapture && !behaviorInstalled
-                        || client.rule().foreground && !BehaviorIsolation.foregroundHealthy()
-                        || client.rule().disableSecure && (!secureWindowInstalled || !SecureWindowIsolation.healthy())
-                        ? RuntimeState.APP_FAILED : RuntimeState.APP_READY);
+        Runnable report = () -> {
+            BehaviorIsolation.onRuleChanged();
+            client.report(
+                    client.rule().security && !captureInstalled || client.rule().hideCapture && !behaviorInstalled
+                            || client.rule().foreground && !BehaviorIsolation.foregroundHealthy()
+                            || client.rule().disableSecure && (!secureWindowInstalled || !SecureWindowIsolation.healthy())
+                            ? RuntimeState.APP_FAILED : RuntimeState.APP_READY);
+        };
         client.start(report);
         report.run();
         // Install before Application construction and attachBaseContext, including cold receiver launches.

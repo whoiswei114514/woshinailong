@@ -20,11 +20,19 @@ import java.util.function.Predicate;
 final class WindowVisibilityDispatch {
     private final Map<ViewTreeObserver, WeakReference<View>> roots =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private final ClassLoader loader;
+    private final BooleanSupplier enabled;
+    private final AtomicBoolean hasAppListener = new AtomicBoolean();
     private final AtomicBoolean deoptimized = new AtomicBoolean();
+
+    private WindowVisibilityDispatch(ClassLoader loader, BooleanSupplier enabled) {
+        this.loader = loader;
+        this.enabled = enabled;
+    }
 
     static WindowVisibilityDispatch install(ClassLoader loader, BooleanSupplier enabled,
             BooleanSupplier detaching, Predicate<Object> frameworkReceiver) {
-        WindowVisibilityDispatch dispatch = new WindowVisibilityDispatch();
+        WindowVisibilityDispatch dispatch = new WindowVisibilityDispatch(loader, enabled);
         try {
             HookTools.hook(ViewTreeObserver.class.getDeclaredMethod("dispatchOnWindowVisibilityChange", int.class),
                     chain -> {
@@ -39,8 +47,7 @@ final class WindowVisibilityDispatch {
                         // Keep the framework's snapshot iteration and ordering, including listener removal
                         // during a callback. Use the original dispatcher if the ROM uses a different list.
                         for (Object item : listeners) {
-                            ViewTreeObserver.OnWindowVisibilityChangeListener listener =
-                                    (ViewTreeObserver.OnWindowVisibilityChangeListener) item;
+                            if (!(item instanceof ViewTreeObserver.OnWindowVisibilityChangeListener listener)) continue;
                             if (frameworkReceiver.test(listener)) {
                                 listener.onWindowVisibilityChanged(visibility);
                             } else {
@@ -60,12 +67,10 @@ final class WindowVisibilityDispatch {
             HookTools.hook(ViewTreeObserver.class.getMethod("addOnWindowVisibilityChangeListener",
                     ViewTreeObserver.OnWindowVisibilityChangeListener.class), chain -> {
                 Object result = chain.proceed();
-                if (enabled.getAsBoolean() && !frameworkReceiver.test(chain.getArg(0))
-                        && dispatch.deoptimized.compareAndSet(false, true)) {
-                    try { HookTools.deoptimizeMethods("android.view.ViewRootImpl", loader, "performTraversals"); }
-                    catch (LinkageError | RuntimeException error) {
-                        HookTools.logOnce("prepare window visibility observer dispatch", error);
-                    }
+                Object listener = chain.getArg(0);
+                if (listener != null && !frameworkReceiver.test(listener)) {
+                    dispatch.hasAppListener.set(true);
+                    dispatch.ensureDeoptimized();
                 }
                 return result;
             });
@@ -75,11 +80,23 @@ final class WindowVisibilityDispatch {
         return dispatch;
     }
 
+    void ensureDeoptimized() {
+        if (ForegroundStatePolicy.shouldPrepareTraversalDeopt(
+                hasAppListener.get(), enabled.getAsBoolean(), deoptimized.get())
+                && deoptimized.compareAndSet(false, true)) {
+            try { HookTools.deoptimizeMethods("android.view.ViewRootImpl", loader, "performTraversals"); }
+            catch (LinkageError | RuntimeException error) {
+                HookTools.logOnce("prepare window visibility observer dispatch", error);
+            }
+        }
+    }
+
     void recordRoot(View view, Object attachInfo) {
         if (Reflect.getFieldIfExists(attachInfo, "mRootView") == view
                 && Reflect.getFieldIfExists(attachInfo, "mTreeObserver") instanceof ViewTreeObserver observer) {
             // AttachInfo owns the live observer into which pre-attachment listeners are merged.
             roots.put(observer, new WeakReference<>(view));
+            ensureDeoptimized();
         }
     }
 

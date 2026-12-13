@@ -10,6 +10,10 @@ final class BehaviorIsolation {
     private static FocusIsolation focus;
     private BehaviorIsolation() {}
     static boolean foregroundHealthy() { return focus != null && focus.healthy(); }
+    static void onRuleChanged() {
+        FocusIsolation current = focus;
+        if (current != null) current.onRuleChanged();
+    }
 
     static boolean install(RuleClient client, ClassLoader loader) {
         String captureObserver = "android.app.ScreenCaptureCallbackHandler$ScreenCaptureObserver";

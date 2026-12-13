@@ -92,6 +92,10 @@ final class ForegroundStatePolicy {
                 && Boolean.TRUE.equals(serverVisible) && Boolean.TRUE.equals(clientVisible);
     }
 
+    static boolean shouldPrepareTraversalDeopt(boolean hasAppListener, boolean enabled, boolean alreadyDeoptimized) {
+        return hasAppListener && enabled && !alreadyDeoptimized;
+    }
+
     static boolean spoofResumed(boolean finishing, boolean destroyed, boolean decorAttached, int decorVisibility) {
         return !finishing && !destroyed && decorAttached && decorVisibility == VIEW_VISIBLE;
     }

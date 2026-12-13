@@ -112,6 +112,7 @@ final class FocusIsolation {
         HookTools.deoptimizeMethods("android.view.ViewGroup", loader, "dispatchWindowFocusChanged");
         HookTools.deoptimizeMethods("android.view.View", loader, "dispatchDetachedFromWindow");
         HookTools.deoptimizeMethods("android.view.ViewGroup", loader, "dispatchDetachedFromWindow");
+        HookTools.deoptimizeMethods("android.view.ViewGroup", loader, "dispatchAttachedToWindow");
         HookTools.deoptimizeMethods(DECOR_VIEW_CLASS, loader, "onWindowFocusChanged");
         HookTools.deoptimizeMethods(DECOR_VIEW_CLASS, loader, "dispatchWindowFocusChanged");
         HookTools.deoptimizeMethods("android.view.ViewTreeObserver", loader, "dispatchOnWindowFocusChange");
@@ -129,6 +130,11 @@ final class FocusIsolation {
                 + " callbacks=" + (activities && views && windows && listeners)
                 + "; ViewRoot, IME and pause/stop remain real");
         return healthy();
+    }
+
+    void onRuleChanged() {
+        WindowVisibilityDispatch dispatch = visibilityDispatch;
+        if (dispatch != null) dispatch.ensureDeoptimized();
     }
 
     private boolean enabled() { return !failed && client.rule().foreground; }

@@ -108,6 +108,14 @@ public final class ForegroundStatePolicyTest {
         assertFalse(ForegroundStatePolicy.keepWindowObserverVisible(false, false, true, null));
     }
 
+    @Test public void preparesTraversalDeoptOnlyWhenAppListenerRegisteredAndEnabled() {
+        assertFalse(ForegroundStatePolicy.shouldPrepareTraversalDeopt(false, false, false));
+        assertFalse(ForegroundStatePolicy.shouldPrepareTraversalDeopt(true, false, false));
+        assertFalse(ForegroundStatePolicy.shouldPrepareTraversalDeopt(false, true, false));
+        assertTrue(ForegroundStatePolicy.shouldPrepareTraversalDeopt(true, true, false));
+        assertFalse(ForegroundStatePolicy.shouldPrepareTraversalDeopt(true, true, true));
+    }
+
     @Test public void clearsObscuredMotionFlagsWithoutTouchingOtherFlags() {
         assertFalse(ForegroundStatePolicy.hasObscuredFlags(0));
         assertFalse(ForegroundStatePolicy.hasObscuredFlags(0x104));
