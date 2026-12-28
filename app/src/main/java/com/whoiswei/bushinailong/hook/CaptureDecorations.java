@@ -88,7 +88,10 @@ final class CaptureDecorations {
 
     static void collect(Object win, List<SurfaceControl> result) {
         // These containers belong to this window/task. Do not walk to DisplayArea ancestors.
-        Object[] containers = {win, HookTools.field(win, "mActivityRecord"), SystemPrivacy.task(win)};
+        // An IME window can be layered onto a host app's task; never expand IME exclusions to the host.
+        Object[] containers = SystemPrivacy.isInputMethod(win)
+                ? new Object[]{win}
+                : new Object[]{win, HookTools.field(win, "mActivityRecord"), SystemPrivacy.task(win)};
         for (Object container : containers) {
             SystemPrivacy.add(result, HookTools.field(container, "mAnimationLeash"));
             Object animator = HookTools.field(container, "mSurfaceAnimator");

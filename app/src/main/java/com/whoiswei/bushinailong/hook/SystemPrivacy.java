@@ -101,8 +101,9 @@ final class SystemPrivacy {
         if (protectedWindow(container)) return true;
         boolean[] result = {false};
         try {
-            Reflect.callMethod(container, "forAllWindows", (Consumer<Object>) win ->
-                    result[0] |= protectedWindow(win), true);
+            Reflect.callMethod(container, "forAllWindows", (Consumer<Object>) win -> {
+                if (!isInputMethod(win)) result[0] |= protectedWindow(win);
+            }, true);
         } catch (Throwable ignored) { /* Unknown owners are never expanded to a shared ancestor. */ }
         return result[0];
     }
@@ -148,7 +149,8 @@ final class SystemPrivacy {
         String pkg = owner(win);
         if (pkg == null) return true;
         RuleClient source = client;
-        Object task = previewHooked ? task(win) : null;
+        boolean ime = isInputMethod(win);
+        Object task = previewHooked && !ime ? task(win) : null;
         Object container = HookTools.field(task, "mSurfaceControl");
         if (container instanceof SurfaceControl surface && surface.isValid()) {
             // The task is omitted by children-only task snapshots. Its inherited skip flag
@@ -156,6 +158,7 @@ final class SystemPrivacy {
             boolean[] required = {false};
             try {
                 Reflect.callMethod(task, "forAllWindows", (Consumer<Object>) child -> {
+                    if (isInputMethod(child)) return;
                     String childOwner = owner(child);
                     required[0] |= childOwner != null && source != null && source.rule(childOwner).privacy;
                 }, true);
@@ -187,6 +190,17 @@ final class SystemPrivacy {
         }
     }
 
+    static boolean isInputMethod(Object win) {
+        if (win == null) return false;
+        if (Boolean.TRUE.equals(HookTools.field(win, "mIsImWindow"))) return true;
+        Object attrs = HookTools.field(win, "mAttrs");
+        if (attrs instanceof WindowManager.LayoutParams params) {
+            return params.type == WindowManager.LayoutParams.TYPE_INPUT_METHOD
+                    || params.type == WindowManager.LayoutParams.TYPE_INPUT_METHOD_DIALOG;
+        }
+        return false;
+    }
+
     static Object task(Object win) {
         try { return Reflect.callMethod(win, "getTask"); }
         catch (Throwable error) { return null; }
@@ -209,15 +223,19 @@ final class SystemPrivacy {
         add(result, HookTools.field(win, "mSurfaceControl"));
         Object animator = HookTools.field(win, "mWinAnimator");
         add(result, HookTools.field(HookTools.field(animator, "mSurfaceController"), "mSurfaceControl"));
-        // Include the activity container for starting windows and child/animation surfaces.
-        add(result, HookTools.field(HookTools.field(win, "mActivityRecord"), "mSurfaceControl"));
+        if (!isInputMethod(win)) {
+            // Include the activity container for starting windows and child/animation surfaces.
+            add(result, HookTools.field(HookTools.field(win, "mActivityRecord"), "mSurfaceControl"));
+        }
         return result;
     }
 
     private static List<SurfaceControl> captureSurfaces(Object win) {
         List<SurfaceControl> result = surfaces(win);
-        // Explicit exclusions also cover external children-only captures of a task.
-        add(result, HookTools.field(task(win), "mSurfaceControl"));
+        if (!isInputMethod(win)) {
+            // Explicit exclusions also cover external children-only captures of a task.
+            add(result, HookTools.field(task(win), "mSurfaceControl"));
+        }
         CaptureDecorations.collect(win, result);
         return result;
     }
