@@ -141,7 +141,7 @@ final class DesktopBackdrop {
         // Never put a saved desktop under a transparent activity or a floating window.
         boolean[] opaque = {false};
         call(display, "forAllWindows", (Consumer<Object>) win -> {
-            if (opaque[0] || !SystemPrivacy.protectedWindow(win)
+            if (opaque[0] || SystemPrivacy.isInputMethod(win) || !SystemPrivacy.protectedWindow(win)
                     || !yes(win, "isVisible") || !yes(win, "isObscuringDisplay")) return;
             Object task = SystemPrivacy.task(win);
             if (task != null && yes(task, "inFullscreenWindowingMode")
